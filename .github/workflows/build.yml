@@ -1,0 +1,42 @@
+name: Crea eseguibile Windows
+on:
+  workflow_dispatch:
+  push:
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Scarica libmpv e crea mpv.lib
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --repo shinchiro/mpv-winbuild-cmake --pattern "mpv-dev-x86_64-2*.7z" --output mpv.7z
+          7z x mpv.7z -ompv-dev
+          cd mpv-dev
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $lib = & $vswhere -latest -products * -find "VC\Tools\MSVC\**\bin\Hostx64\x64\lib.exe" | Select-Object -Last 1
+          $dumpbin = Join-Path (Split-Path $lib) "dumpbin.exe"
+          $f = & $dumpbin /exports .\libmpv-2.dll | ForEach-Object { if ($_ -match '\s(mpv_\w+)') { $Matches[1] } }
+          @("EXPORTS") + $f | Set-Content mpv.def -Encoding ascii
+          & $lib /def:mpv.def /machine:x64 /out:mpv.lib
+          "MPV_DIR=$PWD" | Out-File $env:GITHUB_ENV -Append
+      - name: Compila
+        run: |
+          npm install
+          npm run tauri build -- --no-bundle
+      - name: Prepara la cartella
+        shell: pwsh
+        run: |
+          mkdir out
+          copy src-tauri\target\release\liquid-player.exe out\
+          copy mpv-dev\libmpv-2.dll out\
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LiquidPlayer
+          path: out
