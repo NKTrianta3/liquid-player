@@ -23,7 +23,7 @@ jobs:
           $lib = & $vswhere -latest -products * -find "VC\Tools\MSVC\**\bin\Hostx64\x64\lib.exe" | Select-Object -Last 1
           $dumpbin = Join-Path (Split-Path $lib) "dumpbin.exe"
           $f = & $dumpbin /exports .\libmpv-2.dll | ForEach-Object { if ($_ -match '\s(mpv_\w+)') { $Matches[1] } }
-          @("EXPORTS") + $f | Set-Content mpv.def -Encoding ascii
+          @("LIBRARY libmpv-2.dll", "EXPORTS") + $f | Set-Content mpv.def -Encoding ascii
           & $lib /def:mpv.def /machine:x64 /out:mpv.lib
           "MPV_DIR=$PWD" | Out-File $env:GITHUB_ENV -Append
       - name: Compila
